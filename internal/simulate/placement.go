@@ -17,6 +17,7 @@ import (
 	resourcehelper "k8s.io/component-helpers/resource"
 	corev1helpers "k8s.io/component-helpers/scheduling/corev1"
 	"k8s.io/component-helpers/scheduling/corev1/nodeaffinity"
+	"k8s.io/klog/v2"
 )
 
 // Usage is the amount of schedulable resources requested on a node.
@@ -167,7 +168,9 @@ func (c *Cluster) unfit(st *nodeState, p *corev1.Pod, req Usage, affinity nodeaf
 	if ok, _ := affinity.Match(st.node); !ok {
 		return "node selector/affinity mismatch"
 	}
-	if t, found := corev1helpers.FindMatchingUntoleratedTaint(st.node.Spec.Taints, p.Spec.Tolerations, hardTaint); found {
+	// Lt/Gt tolerations need the TaintTolerationComparisonOperators feature
+	// gate; they are treated as not matching, as before.
+	if t, found := corev1helpers.FindMatchingUntoleratedTaint(klog.Background(), st.node.Spec.Taints, p.Spec.Tolerations, hardTaint, false); found {
 		return "untolerated taint " + t.Key
 	}
 	if c.violatesAntiAffinity(st, p) {
